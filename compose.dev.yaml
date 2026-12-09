@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: .devcontainer/Dockerfile
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn|https://goproxy.io|direct}
     image: m3u-gen-acestream-dev
     init: true
     command: sleep infinity
@@ -14,6 +16,7 @@ services:
       - claude_config:/root/.claude
     environment:
       - CLAUDE_CONFIG_DIR=/root/.claude
+      - GOPROXY=${GOPROXY:-https://goproxy.cn|https://goproxy.io|direct}
     cap_add:
       - SYS_PTRACE
     security_opt:

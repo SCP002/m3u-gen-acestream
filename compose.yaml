@@ -52,6 +52,8 @@ services:
     image: m3u-gen-acestream
     build:
       context: .
+      args:
+        GOPROXY: ${GOPROXY:-https://goproxy.cn|https://goproxy.io|direct}
     restart: "no"
     # environment:
     #  - INTERVAL=6h

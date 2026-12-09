@@ -2,6 +2,9 @@ FROM golang:1.27.3-bookworm
 
 ENV GOTOOLCHAIN=auto
 
+ARG GOPROXY=https://proxy.golang.org,direct
+ENV GOPROXY=${GOPROXY}
+
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         jq \
