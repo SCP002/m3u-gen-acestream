@@ -256,7 +256,7 @@ playlists:
   useMpegTsAnalyzer: false
   #
   # Timeout for reading the Ace Stream Engine response when removing dead sources.
-  checkRespTimeout: 20s
+  checkRespTimeout: 30s
   #
   # Template of the link to check when removing dead sources.
   # Available variables are:
@@ -301,7 +301,7 @@ playlists:
   availabilityUpdatedThreshold: 36h0m0s
   removeDeadSources: false
   useMpegTsAnalyzer: false
-  checkRespTimeout: 20s
+  checkRespTimeout: 30s
   removeDeadLinkTemplate: http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
   removeDeadWorkers: 1
 #
@@ -336,7 +336,7 @@ playlists:
   availabilityUpdatedThreshold: 36h0m0s
   removeDeadSources: false
   useMpegTsAnalyzer: false
-  checkRespTimeout: 20s
+  checkRespTimeout: 30s
   removeDeadLinkTemplate: http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
   removeDeadWorkers: 1
 ```
