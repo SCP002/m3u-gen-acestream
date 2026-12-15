@@ -1,6 +1,8 @@
 FROM blaiseio/acelink:latest
 
-USER root
-RUN apt-get update && \
-    apt-get install -y --no-install-recommends jq curl && \
-    rm -rf /var/lib/apt/lists/*
+COPY health.py /opt/engine-health.py
+
+ENTRYPOINT ["python3", "/opt/engine-health.py", "/opt/acestream/start-engine", "@/opt/acestream/acestream.conf"]
+
+HEALTHCHECK --interval=5s --timeout=5s --start-period=10s --retries=3 \
+    CMD ["python3", "/opt/engine-health.py", "check"]
