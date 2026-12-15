@@ -25,6 +25,10 @@ services:
       - ACEXY_PORT=6878
       - ACEXY_SCHEME=http
       - ACEXY_LOG_LEVEL=info
+      - ACEXY_BUFFER_SIZE=256KB
+      - ACEXY_EMPTY_TIMEOUT=20s
+      - ACEXY_NO_RESPONSE_TIMEOUT=25s
+      - ACEXY_CLIENT_EVICTION_TIMEOUT=10s
     networks:
       - acestream-net
 
