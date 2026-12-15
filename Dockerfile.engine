@@ -1,8 +1,29 @@
-FROM blaiseio/acelink:latest
+# syntax=docker/dockerfile:1
+
+FROM ubuntu:22.04
+
+ENV LANG=C.UTF-8 LC_ALL=C.UTF-8
+WORKDIR /opt/acestream
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        ca-certificates \
+        libpython3.10 \
+        python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+ADD --unpack=true \
+    --checksum=sha256:9b6bbd76a55e5a434641afae3b9cf8e6154ce1cf392152ec3aed5ac265432b2e \
+    https://download.acestream.media/linux/acestream_3.2.11_ubuntu_22.04_x86_64_py3.10.tar.gz \
+    /opt/acestream/
+
+RUN python3 -m pip install --no-cache-dir -r requirements.txt
+RUN ./start-engine --version
 
 COPY health.py /opt/engine-health.py
 
-ENTRYPOINT ["python3", "/opt/engine-health.py", "/opt/acestream/start-engine", "@/opt/acestream/acestream.conf"]
+ENTRYPOINT ["python3", "/opt/engine-health.py", "/opt/acestream/start-engine"]
+CMD ["--allow-user-config", "--bind-all", "--client-console"]
 
 HEALTHCHECK --interval=5s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python3", "/opt/engine-health.py", "check"]
