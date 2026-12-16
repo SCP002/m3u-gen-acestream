@@ -7,3 +7,4 @@ compose.dev.yaml
 /build/
 /data/
 /dist/
+/warp/config.json

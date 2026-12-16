@@ -7,6 +7,9 @@
 # Downloaded Ace Stream Engine archive for optional local builds
 /dist/
 
+# Local WARP device configuration
+/warp/config.json
+
 # Claude Code (personal settings)
 /.claude/settings.local.json
 

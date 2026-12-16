@@ -1,0 +1,55 @@
+# Optional override: add a second AceStream Engine + Acexy pair on :8081
+# whose Engine traffic leaves through Cloudflare WARP (MASQUE over HTTP/2).
+services:
+  acestream-warp-engine:
+    image: acestream-engine
+    restart: unless-stopped
+    networks:
+      - acestream-warp-net
+
+  warp:
+    build:
+      context: ./warp
+    network_mode: "service:acestream-warp-engine"
+    depends_on:
+      - acestream-warp-engine
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - ./warp/config.json:/etc/usque/config.json:ro
+    environment:
+      WARP_SNI: www.cloudflare.com
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl --interface warp0 -fsS --max-time 4 https://www.cloudflare.com/cdn-cgi/trace | grep -q '^warp=on$'"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+
+  acexy-warp:
+    image: ghcr.io/javinator9889/acexy:latest
+    restart: unless-stopped
+    depends_on:
+      - acestream-warp-engine
+      - warp
+    ports:
+      - "8081:8080"
+    environment:
+      - ACEXY_LISTEN_ADDR=:8080
+      - ACEXY_HOST=acestream-warp-engine
+      - ACEXY_PORT=6878
+      - ACEXY_SCHEME=http
+      - ACEXY_LOG_LEVEL=info
+      - ACEXY_BUFFER_SIZE=256KB
+      - ACEXY_EMPTY_TIMEOUT=20s
+      - ACEXY_NO_RESPONSE_TIMEOUT=25s
+      - ACEXY_CLIENT_EVICTION_TIMEOUT=10s
+    networks:
+      - acestream-warp-net
+
+networks:
+  acestream-warp-net:
+    driver: bridge
