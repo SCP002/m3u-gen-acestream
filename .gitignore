@@ -4,6 +4,9 @@
 # Generated playlists and config
 /data/
 
+# Downloaded Ace Stream Engine archive for optional local builds
+/dist/
+
 # Claude Code (personal settings)
 /.claude/settings.local.json
 

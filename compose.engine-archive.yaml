@@ -1,0 +1,8 @@
+# Optional override: build the engine from dist/engine.tgz instead of downloading it.
+services:
+  engine:
+    build:
+      context: .
+      dockerfile: Dockerfile.engine.archive
+      additional_contexts:
+        archive: ./dist

@@ -1,0 +1,11 @@
+table ip ace_zapret
+delete table ip ace_zapret
+table ip ace_zapret {
+    chain outgoing {
+        type filter hook postrouting priority mangle; policy accept;
+        meta mark & 0x40000000 != 0 return
+        ip daddr { 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/3 } return
+        # d20 in nfqws2 counts data packets; conntrack also counts SYN and pure ACKs.
+        ct direction original ct original packets 1-256 tcp dport != 53 counter queue num 200 bypass
+    }
+}

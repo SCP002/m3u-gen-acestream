@@ -84,6 +84,30 @@ To run on an interval, uncomment this block of the `gen` service in `compose.yam
     #  - INTERVAL=6h
 ```
 
+### Optional overrides
+
+#### Local engine archive
+
+Download the official Ace Stream Engine 3.2.11 archive as `dist/engine.tgz`, and:
+
+```sh
+docker compose --file compose.yaml --file compose.engine-archive.yaml up --detach --build
+```
+
+#### Bypass DPI blocks from ISP
+
+Run `zapret2` in the engine's network namespace:
+
+```sh
+docker compose --file compose.yaml --file compose.zapret.yaml up --detach --build
+```
+
+#### Both
+
+```sh
+docker compose --file compose.yaml --file compose.engine-archive.yaml --file compose.zapret.yaml up --detach --build
+```
+
 ### Development
 
 Open the project in Visual Studio Code with the `Dev Containers` extension installed, or enter the dev container
