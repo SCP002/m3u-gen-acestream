@@ -1,18 +1,12 @@
-# Optional override: add a second AceStream Engine + Acexy pair on :8081
-# whose Engine traffic leaves through Cloudflare WARP (MASQUE over HTTP/2).
+# Optional override: route the existing Engine, Acexy stream traffic, and the
+# generator through Cloudflare WARP (MASQUE over HTTP/2).
 services:
-  acestream-warp-engine:
-    image: acestream-engine
-    restart: unless-stopped
-    networks:
-      - acestream-warp-net
-
   warp:
     build:
       context: ./warp
-    network_mode: "service:acestream-warp-engine"
+    network_mode: "service:engine"
     depends_on:
-      - acestream-warp-engine
+      - engine
     cap_add:
       - NET_ADMIN
     devices:
@@ -29,27 +23,11 @@ services:
       retries: 3
       start_period: 15s
 
-  acexy-warp:
-    image: ghcr.io/javinator9889/acexy:latest
-    restart: unless-stopped
+  gen:
+    network_mode: "service:engine"
+    networks: !reset []
     depends_on:
-      - acestream-warp-engine
-      - warp
-    ports:
-      - "8081:8080"
-    environment:
-      - ACEXY_LISTEN_ADDR=:8080
-      - ACEXY_HOST=acestream-warp-engine
-      - ACEXY_PORT=6878
-      - ACEXY_SCHEME=http
-      - ACEXY_LOG_LEVEL=info
-      - ACEXY_BUFFER_SIZE=256KB
-      - ACEXY_EMPTY_TIMEOUT=20s
-      - ACEXY_NO_RESPONSE_TIMEOUT=25s
-      - ACEXY_CLIENT_EVICTION_TIMEOUT=10s
-    networks:
-      - acestream-warp-net
-
-networks:
-  acestream-warp-net:
-    driver: bridge
+      acexy:
+        condition: service_started
+      warp:
+        condition: service_healthy
