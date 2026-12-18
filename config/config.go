@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"io/fs"
 	"os"
 	"text/template"
@@ -19,7 +20,8 @@ type Config struct {
 	Playlists  []Playlist `yaml:"playlists"`
 }
 
-// Playlist represents a set of parameters for M3U playlist generation, such as output path, templates and filter criteria.
+// Playlist represents a set of parameters for M3U playlist generation, such as output path,
+// templates and filter criteria.
 type Playlist struct {
 	OutputPath                   string              `yaml:"outputPath"`
 	HeaderTemplate               string              `yaml:"headerTemplate"`
@@ -45,6 +47,7 @@ type Playlist struct {
 	CheckRespTimeout             time.Duration       `yaml:"checkRespTimeout"`
 	RemoveDeadLinkTemplate       string              `yaml:"removeDeadLinkTemplate"`
 	RemoveDeadWorkers            int                 `yaml:"removeDeadWorkers"`
+	ContentIDWorkers             *int                `yaml:"contentIdWorkers"`
 }
 
 // Init returns config instance and false if config at `filePath` already exists.
@@ -104,18 +107,20 @@ func Init(log *logger.Logger, filePath string) (*Config, bool, error) {
 				return errors.Wrapf(err, "Cannot parse template:\n%v\nin removeDeadLinkTemplate",
 					playlist.RemoveDeadLinkTemplate)
 			}
+			if playlist.ContentIDWorkers != nil && *playlist.ContentIDWorkers <= 0 {
+				return errors.Newf("contentIdWorkers must be greater than 0 in playlist %q", playlist.OutputPath)
+			}
 		}
 		return nil
 	}
 
 	addNewOptions := func() error {
 		modified := false
-		// Add new options here with addNewOption(), for example:
-		//
-		// for idx := range cfg.Playlists {
-		// 	path := fmt.Sprintf("$.playlists[%v].newOption", idx)
-		// 	modified = addNewOption(log, &cfg.Playlists[idx].NewOption, 1, path, commentMap, defCommentMap) || modified
-		// }
+		for idx := range cfg.Playlists {
+			path := fmt.Sprintf("$.playlists[%v].contentIdWorkers", idx)
+			modified = addNewOption(log, &cfg.Playlists[idx].ContentIDWorkers, 4, path,
+				commentMap, defCommentMap) || modified
+		}
 		if modified {
 			return errors.Wrap(writeConfig(&cfg, commentMap), "Write config")
 		}
@@ -202,6 +207,7 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 				CheckRespTimeout:             time.Second * 30,
 				RemoveDeadLinkTemplate:       removeDeadLink,
 				RemoveDeadWorkers:            1,
+				ContentIDWorkers:             new(4),
 			},
 			{
 				OutputPath:                   "./out/playlist-hls-tv-+-music-+-no-category.m3u8",
@@ -228,6 +234,7 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 				CheckRespTimeout:             time.Second * 30,
 				RemoveDeadLinkTemplate:       removeDeadLink,
 				RemoveDeadWorkers:            1,
+				ContentIDWorkers:             new(4),
 			},
 			{
 				OutputPath:                   "./out/playlist-httpaceproxy-all-but-porn.m3u8",
@@ -254,6 +261,7 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 				CheckRespTimeout:             time.Second * 30,
 				RemoveDeadLinkTemplate:       removeDeadLink,
 				RemoveDeadWorkers:            1,
+				ContentIDWorkers:             new(4),
 			},
 		},
 	}
@@ -284,12 +292,16 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 				" Template for each channel. Available variables are:",
 				" {{.Name}}",
 				" {{.Infohash}}",
+				" {{.ContentID}}",
 				" {{.Categories}}",
 				" {{.Countries}}",
 				" {{.Languages}}",
 				" {{.EngineAddr}}",
 				" {{.TVGName}}",
 				" {{.IconURL}}",
+				" Example links:",
+				" http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}",
+				" http://{{.EngineAddr}}/ace/getstream?content_id={{.ContentID}}",
 			),
 		},
 		"$.playlists[0].categoryRxToCategoryMap": []*yaml.Comment{
@@ -306,7 +318,8 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 		"$.playlists[0].nameRxToCategoriesMap": []*yaml.Comment{
 			yaml.HeadComment(
 				"",
-				" Set categories of channels whose name matches regular expressions (keys) to lists of strings (values).",
+				" Set categories of channels whose name matches regular expressions (keys)",
+				" to lists of strings (values).",
 				" Example:",
 				" nameRxToCategoriesMap:",
 				"   '^name regexp A$':",
@@ -488,6 +501,15 @@ func newDefCfg() (*Config, yaml.CommentMap) {
 				" Number of simultaneous availability checks when removing dead sources.",
 				" Do not set above 1 if using the default Ace Stream Engine without a proxy.",
 				" If using a proxy, change `removeDeadLinkTemplate` accordingly.",
+			),
+		},
+		"$.playlists[0].contentIdWorkers": []*yaml.Comment{
+			yaml.HeadComment(
+				"",
+				" Number of simultaneous Content ID lookups for this playlist.",
+				" Used only when entryTemplate references .ContentID.",
+				" Higher values are faster but may hit Ace Stream rate limits.",
+				" Must be greater than 0.",
 			),
 		},
 		"$.playlists[1]": []*yaml.Comment{

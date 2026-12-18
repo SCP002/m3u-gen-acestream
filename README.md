@@ -9,6 +9,11 @@
 It fetches available channels from Ace Stream Engine using its API, filters and transforms them, and writes
 M3U playlists using templates defined in the config.
 
+## Content IDs
+
+Content IDs are requested from the engine separately, so using `{{.ContentID}}` in a playlist template makes
+generation take longer.
+
 ## Notes
 
 A VPN or proxy might be required, as some ISPs block connections to Ace Stream servers.
@@ -148,12 +153,16 @@ playlists:
   # Template for each channel. Available variables are:
   # {{.Name}}
   # {{.Infohash}}
+  # {{.ContentID}}
   # {{.Categories}}
   # {{.Countries}}
   # {{.Languages}}
   # {{.EngineAddr}}
   # {{.TVGName}}
   # {{.IconURL}}
+  # Example links:
+  # http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
+  # http://{{.EngineAddr}}/ace/getstream?content_id={{.ContentID}}
   entryTemplate: |
     #EXTINF:-1 group-title="{{.Categories}}",{{.Name}}
     http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
@@ -167,7 +176,8 @@ playlists:
   categoryRxToCategoryMap:
     ^(?!.*(informational|entertaining|educational|movies|documentaries|sport|fashion|music|regional|ethnic|religion|teleshop|erotic_18_plus|other_18_plus|cyber_games|amateur|webcam)).*: other
   #
-  # Set categories of channels whose name matches regular expressions (keys) to lists of strings (values).
+  # Set categories of channels whose name matches regular expressions (keys)
+  # to lists of strings (values).
   # Example:
   # nameRxToCategoriesMap:
   #   '^name regexp A$':
@@ -294,6 +304,12 @@ playlists:
   # Do not set above 1 if using the default Ace Stream Engine without a proxy.
   # If using a proxy, change `removeDeadLinkTemplate` accordingly.
   removeDeadWorkers: 1
+  #
+  # Number of simultaneous Content ID lookups for this playlist.
+  # Used only when entryTemplate references .ContentID.
+  # Higher values are faster but may hit Ace Stream rate limits.
+  # Must be greater than 0.
+  contentIdWorkers: 4
 #
 # HLS format, only keep 'tv', 'music' and empty categories.
 # Change category 'tv' to 'television' and empty category to 'unknown'.
@@ -330,6 +346,7 @@ playlists:
   checkRespTimeout: 30s
   removeDeadLinkTemplate: http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
   removeDeadWorkers: 1
+  contentIdWorkers: 4
 #
 # https://github.com/pepsik-kiev/HTTPAceProxy format, all but erotic channels.
 - outputPath: ./out/playlist-httpaceproxy-all-but-porn.m3u8
@@ -365,6 +382,7 @@ playlists:
   checkRespTimeout: 30s
   removeDeadLinkTemplate: http://{{.EngineAddr}}/ace/getstream?infohash={{.Infohash}}
   removeDeadWorkers: 1
+  contentIdWorkers: 4
 ```
 
 ## Build from source code [Go / Golang]

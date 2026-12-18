@@ -2,6 +2,7 @@ package m3u
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,7 @@ import (
 	"m3u-gen-acestream/config"
 	"m3u-gen-acestream/util/logger"
 	"m3u-gen-acestream/util/maps"
+	"m3u-gen-acestream/util/network"
 	"m3u-gen-acestream/util/regex"
 )
 
@@ -25,6 +27,7 @@ import (
 type Entry struct {
 	Name       string
 	Infohash   string
+	ContentID  string
 	Categories string
 	Countries  string
 	Languages  string
@@ -38,7 +41,9 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 	log.Info("Generating M3U files")
 
 	infohashCheckErrorMap := &sync.Map{}
+	contentIDResults := &sync.Map{}
 	checker := acestream.NewChecker()
+	engine := acestream.NewEngine(log, network.NewHTTPClient(time.Second*30), cfg.EngineAddr)
 
 	for _, playlist := range cfg.Playlists {
 		searchResults := remap(log, searchResults, playlist)
@@ -87,6 +92,14 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 			return strings.Compare(a.Categories, b.Categories)
 		})
 
+		templ, err := template.New("").Parse(playlist.EntryTemplate)
+		if err != nil {
+			return errors.Wrapf(err, "Parse entry template for playlist %v", playlist.OutputPath)
+		}
+		if templateUsesContentID(templ) {
+			entries = resolveContentIDs(log, entries, playlist, engine, contentIDResults)
+		}
+
 		// Write playlists.
 		log.InfoFi("Writing output", "playlist", playlist.OutputPath)
 		if err := os.MkdirAll(filepath.Dir(playlist.OutputPath), os.ModePerm); err != nil {
@@ -94,7 +107,6 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 		}
 		var buff bytes.Buffer
 		buff.WriteString(playlist.HeaderTemplate)
-		templ := template.Must(template.New("").Parse(playlist.EntryTemplate))
 		for _, entry := range entries {
 			if err := templ.Execute(&buff, entry); err != nil {
 				return errors.Wrapf(err, "Execute template for entry %+v", entry)
@@ -107,6 +119,64 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 	}
 
 	return nil
+}
+
+type contentIDResult struct {
+	contentID string
+	err       error
+}
+
+// resolveContentIDs resolves Content IDs for `entries` and returns only entries with a resolved Content ID.
+//
+// Lookup results are stored in `results` and shared between playlists during one Generate call. Nothing is persisted
+// between runs; the Ace Stream Engine keeps its own Content ID cache.
+func resolveContentIDs(log *logger.Logger, entries []Entry, playlist config.Playlist,
+	engine *acestream.Engine, results *sync.Map,
+) []Entry {
+	workers := *playlist.ContentIDWorkers
+	log.InfoFi("Resolving Content IDs", "sources", len(entries), "workers", workers, "playlist", playlist.OutputPath)
+
+	pool := pond.NewPool(workers)
+	queued := make(map[string]struct{})
+	for _, entry := range entries {
+		if _, ok := results.Load(entry.Infohash); ok {
+			continue
+		}
+		if _, ok := queued[entry.Infohash]; ok {
+			continue
+		}
+		queued[entry.Infohash] = struct{}{}
+
+		infohash := entry.Infohash
+		pool.Submit(func() {
+			contentID, err := engine.GetContentID(context.Background(), infohash)
+			if err != nil {
+				log.WarnFi("Cannot resolve Content ID", "infohash", infohash, "error", err)
+			}
+			results.Store(infohash, contentIDResult{contentID: contentID, err: err})
+		})
+	}
+	pool.StopAndWait()
+
+	withContentIDs := make([]Entry, 0, len(entries))
+	failed := 0
+	for _, entry := range entries {
+		value, ok := results.Load(entry.Infohash)
+		if !ok {
+			failed++
+			continue
+		}
+		result := value.(contentIDResult)
+		if result.err != nil {
+			failed++
+			continue
+		}
+		entry.ContentID = result.contentID
+		withContentIDs = append(withContentIDs, entry)
+	}
+	log.InfoFi("Resolved Content IDs", "resolved", len(withContentIDs), "failed", failed,
+		"playlist", playlist.OutputPath)
+	return withContentIDs
 }
 
 // remap returns `searchResults` with categories changed by criterias in `playlist`.
