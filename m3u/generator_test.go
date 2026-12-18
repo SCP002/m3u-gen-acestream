@@ -20,6 +20,7 @@ import (
 	"m3u-gen-acestream/acestream"
 	"m3u-gen-acestream/config"
 	"m3u-gen-acestream/util/logger"
+	"m3u-gen-acestream/util/network"
 )
 
 type TransformTest struct {
@@ -1160,10 +1161,10 @@ func TestRemoveDead(t *testing.T) {
 		},
 	}
 
+	generator := NewGenerator(log, &config.Config{}, nil, acestream.NewChecker(network.NewHTTPClient(0)))
 	infohashCheckErrorMap := &sync.Map{}
 	for name, test := range tests {
-		actual := removeDead(log, test.input, test.playlist, "", infohashCheckErrorMap,
-			acestream.NewChecker())
+		actual := generator.removeDead(test.input, test.playlist, infohashCheckErrorMap)
 		slices.SortStableFunc(actual, func(a, b acestream.SearchResult) int {
 			return strings.Compare(string(a.Name), string(b.Name))
 		})

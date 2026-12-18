@@ -71,8 +71,9 @@ func main() {
 		os.Exit(0)
 	}
 
-	engineHttpClient := network.NewHTTPClient(time.Second * 5)
-	engine := acestream.NewEngine(log, engineHttpClient, cfg.EngineAddr)
+	// Engine and checker request timeouts are applied through contexts, so the shared client has no timeout.
+	httpClient := network.NewHTTPClient(0)
+	engine := acestream.NewEngine(log, httpClient, cfg.EngineAddr)
 	if err := engine.WaitForConnection(context.Background()); err != nil {
 		log.Fatal(errors.Wrap(err, "Wait for engine"))
 	}
@@ -82,7 +83,8 @@ func main() {
 		log.Error(errors.Wrap(err, "Search for available ace stream channels"))
 	}
 
-	if err := m3u.Generate(log, results, cfg); err != nil {
+	generator := m3u.NewGenerator(log, cfg, engine, acestream.NewChecker(httpClient))
+	if err := generator.Generate(results); err != nil {
 		log.Error(errors.Wrap(err, "Generate M3U file"))
 	}
 }

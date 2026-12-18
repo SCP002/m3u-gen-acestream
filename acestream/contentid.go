@@ -22,6 +22,9 @@ type contentIDResp struct {
 
 // GetContentID returns the Content ID for `infohash` using the engine API.
 func (e Engine) GetContentID(ctx context.Context, infohash string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, contentIDRequestTimeout)
+	defer cancel()
+
 	params := url.Values{}
 	params.Set("api_version", "3")
 	params.Set("method", "get_content_id")

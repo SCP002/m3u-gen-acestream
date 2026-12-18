@@ -19,7 +19,6 @@ import (
 	"m3u-gen-acestream/config"
 	"m3u-gen-acestream/util/logger"
 	"m3u-gen-acestream/util/maps"
-	"m3u-gen-acestream/util/network"
 	"m3u-gen-acestream/util/regex"
 )
 
@@ -36,20 +35,44 @@ type Entry struct {
 	IconURL    string
 }
 
-// Generate writes M3U file based on filtered `searchResults` using settings in config `cfg`.
-func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *config.Config) error {
-	log.Info("Generating M3U files")
+// ContentIDResolver resolves Ace Stream Content ID for an infohash.
+type ContentIDResolver interface {
+	GetContentID(ctx context.Context, infohash string) (string, error)
+}
+
+// AvailabilityChecker checks availability of an Ace Stream source using its `link`.
+type AvailabilityChecker interface {
+	IsAvailable(link string, timeout time.Duration, analyzeMpegTs bool) error
+}
+
+// Generator writes M3U files using the provided Ace Stream API clients.
+type Generator struct {
+	log        *logger.Logger
+	cfg        *config.Config
+	contentIDs ContentIDResolver
+	checker    AvailabilityChecker
+}
+
+// NewGenerator returns a generator configured with `cfg`, using `contentIDs` to resolve Content IDs and
+// `checker` to check source availability.
+func NewGenerator(log *logger.Logger, cfg *config.Config, contentIDs ContentIDResolver,
+	checker AvailabilityChecker,
+) *Generator {
+	return &Generator{log: log, cfg: cfg, contentIDs: contentIDs, checker: checker}
+}
+
+// Generate writes M3U files based on filtered `searchResults` using settings from the generator config.
+func (g *Generator) Generate(searchResults []acestream.SearchResult) error {
+	g.log.Info("Generating M3U files")
 
 	infohashCheckErrorMap := &sync.Map{}
 	contentIDResults := &sync.Map{}
-	checker := acestream.NewChecker()
-	engine := acestream.NewEngine(log, network.NewHTTPClient(time.Second*30), cfg.EngineAddr)
 
-	for _, playlist := range cfg.Playlists {
-		searchResults := remap(log, searchResults, playlist)
-		searchResults = filter(log, searchResults, playlist)
+	for _, playlist := range g.cfg.Playlists {
+		searchResults := remap(g.log, searchResults, playlist)
+		searchResults = filter(g.log, searchResults, playlist)
 		if playlist.RemoveDeadSources {
-			searchResults = removeDead(log, searchResults, playlist, cfg.EngineAddr, infohashCheckErrorMap, checker)
+			searchResults = g.removeDead(searchResults, playlist, infohashCheckErrorMap)
 		}
 
 		// Transform []SearchResult to []Entry.
@@ -77,7 +100,7 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 					Categories: strings.Join(categories, ";"),
 					Countries:  strings.Join(countries, ";"),
 					Languages:  strings.Join(languages, ";"),
-					EngineAddr: cfg.EngineAddr,
+					EngineAddr: g.cfg.EngineAddr,
 					TVGName:    strings.ReplaceAll(item.Name, " ", "_"),
 					IconURL:    lo.FirstOr(iconURLs, ""),
 				}
@@ -97,11 +120,14 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 			return errors.Wrapf(err, "Parse entry template for playlist %v", playlist.OutputPath)
 		}
 		if templateUsesContentID(templ) {
-			entries = resolveContentIDs(log, entries, playlist, engine, contentIDResults)
+			if g.contentIDs == nil {
+				return errors.Newf("Content ID resolver is not configured for playlist %v", playlist.OutputPath)
+			}
+			entries = g.resolveContentIDs(entries, playlist, contentIDResults)
 		}
 
 		// Write playlists.
-		log.InfoFi("Writing output", "playlist", playlist.OutputPath)
+		g.log.InfoFi("Writing output", "playlist", playlist.OutputPath)
 		if err := os.MkdirAll(filepath.Dir(playlist.OutputPath), os.ModePerm); err != nil {
 			return errors.Wrapf(err, "Make directory structure for playlist %v", playlist.OutputPath)
 		}
@@ -115,7 +141,7 @@ func Generate(log *logger.Logger, searchResults []acestream.SearchResult, cfg *c
 		if err := os.WriteFile(playlist.OutputPath, buff.Bytes(), 0644); err != nil {
 			return errors.Wrapf(err, "Write playlist file %v", playlist.OutputPath)
 		}
-		log.InfoFi("Written", "sources", len(entries), "playlist", playlist.OutputPath)
+		g.log.InfoFi("Written", "sources", len(entries), "playlist", playlist.OutputPath)
 	}
 
 	return nil
@@ -130,11 +156,10 @@ type contentIDResult struct {
 //
 // Lookup results are stored in `results` and shared between playlists during one Generate call. Nothing is persisted
 // between runs; the Ace Stream Engine keeps its own Content ID cache.
-func resolveContentIDs(log *logger.Logger, entries []Entry, playlist config.Playlist,
-	engine *acestream.Engine, results *sync.Map,
-) []Entry {
+func (g *Generator) resolveContentIDs(entries []Entry, playlist config.Playlist, results *sync.Map) []Entry {
 	workers := *playlist.ContentIDWorkers
-	log.InfoFi("Resolving Content IDs", "sources", len(entries), "workers", workers, "playlist", playlist.OutputPath)
+	g.log.InfoFi("Resolving Content IDs", "sources", len(entries), "workers", workers,
+		"playlist", playlist.OutputPath)
 
 	pool := pond.NewPool(workers)
 	queued := make(map[string]struct{})
@@ -149,9 +174,9 @@ func resolveContentIDs(log *logger.Logger, entries []Entry, playlist config.Play
 
 		infohash := entry.Infohash
 		pool.Submit(func() {
-			contentID, err := engine.GetContentID(context.Background(), infohash)
+			contentID, err := g.contentIDs.GetContentID(context.Background(), infohash)
 			if err != nil {
-				log.WarnFi("Cannot resolve Content ID", "infohash", infohash, "error", err)
+				g.log.WarnFi("Cannot resolve Content ID", "infohash", infohash, "error", err)
 			}
 			results.Store(infohash, contentIDResult{contentID: contentID, err: err})
 		})
@@ -174,7 +199,7 @@ func resolveContentIDs(log *logger.Logger, entries []Entry, playlist config.Play
 		entry.ContentID = result.contentID
 		withContentIDs = append(withContentIDs, entry)
 	}
-	log.InfoFi("Resolved Content IDs", "resolved", len(withContentIDs), "failed", failed,
+	g.log.InfoFi("Resolved Content IDs", "resolved", len(withContentIDs), "failed", failed,
 		"playlist", playlist.OutputPath)
 	return withContentIDs
 }
@@ -480,25 +505,14 @@ func filterByName(log *logger.Logger,
 	return searchResults
 }
 
-// availabilityChecker checks availability of an Ace Stream source using its `link`.
-type availabilityChecker interface {
-	IsAvailable(link string, timeout time.Duration, analyzeMpegTs bool) error
-}
-
-// removeDead returns `searchResults` without unavailable sources using settings in `playlist` and Ace Stream Engine
-// address `engineAddr`.
+// removeDead returns `searchResults` without unavailable sources using settings in `playlist`.
 //
 // `infohashCheckErrorMap` is used to cache check results and prevent repeating checks over multiple calls to this
 // function.
-//
-// `checker` is used to check source availability.
-func removeDead(log *logger.Logger,
-	searchResults []acestream.SearchResult,
-	playlist config.Playlist,
-	engineAddr string,
+func (g *Generator) removeDead(searchResults []acestream.SearchResult, playlist config.Playlist,
 	infohashCheckErrorMap *sync.Map,
-	checker availabilityChecker) []acestream.SearchResult {
-	log.InfoFi("Removing dead sources", "playlist", playlist.OutputPath)
+) []acestream.SearchResult {
+	g.log.InfoFi("Removing dead sources", "playlist", playlist.OutputPath)
 	prevSources := acestream.GetSourcesAmount(searchResults)
 
 	linkTempl := template.Must(template.New("").Parse(playlist.RemoveDeadLinkTemplate))
@@ -512,7 +526,7 @@ func removeDead(log *logger.Logger,
 
 			entry := Entry{
 				Infohash:   item.Infohash,
-				EngineAddr: engineAddr,
+				EngineAddr: g.cfg.EngineAddr,
 			}
 
 			pool.Submit(func() {
@@ -523,13 +537,13 @@ func removeDead(log *logger.Logger,
 				}
 				link := linkBuff.String()
 
-				err := checker.IsAvailable(link, playlist.CheckRespTimeout, playlist.UseMpegTsAnalyzer)
+				err := g.checker.IsAvailable(link, playlist.CheckRespTimeout, playlist.UseMpegTsAnalyzer)
 				infohashCheckErrorMap.Store(item.Infohash, err)
 
 				if err == nil {
-					log.InfoFi("Keep", "name", item.Name, "link", link)
+					g.log.InfoFi("Keep", "name", item.Name, "link", link)
 				} else {
-					log.WarnFi("Reject", "name", item.Name, "link", link, "reason", err)
+					g.log.WarnFi("Reject", "name", item.Name, "link", link, "reason", err)
 				}
 			})
 		}
@@ -547,7 +561,8 @@ func removeDead(log *logger.Logger,
 	})
 
 	currSources := acestream.GetSourcesAmount(searchResults)
-	log.InfoFi("Rejected", "sources", prevSources-currSources, "by", "response", "playlist", playlist.OutputPath)
+	g.log.InfoFi("Rejected", "sources", prevSources-currSources, "by", "response",
+		"playlist", playlist.OutputPath)
 	return searchResults
 }
 

@@ -8,8 +8,6 @@ import (
 
 	"github.com/cockroachdb/errors"
 	"github.com/ziutek/dvb/ts"
-
-	"m3u-gen-acestream/util/network"
 )
 
 // Checker respresents availability checker.
@@ -17,9 +15,9 @@ type Checker struct {
 	httpClient *http.Client
 }
 
-// NewChecker return new availability checker.
-func NewChecker() *Checker {
-	return &Checker{httpClient: network.NewHTTPClient(0)}
+// NewChecker returns a new availability checker that uses `httpClient`.
+func NewChecker(httpClient *http.Client) *Checker {
+	return &Checker{httpClient: httpClient}
 }
 
 // IsAvailable returns nil error if `link` responds with content or non-nil error otherwise.

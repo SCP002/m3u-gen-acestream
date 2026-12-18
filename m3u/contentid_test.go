@@ -19,6 +19,7 @@ import (
 	"m3u-gen-acestream/acestream"
 	"m3u-gen-acestream/config"
 	"m3u-gen-acestream/util/logger"
+	"m3u-gen-acestream/util/network"
 )
 
 func newContentIDTestPlaylist(outputPath, entryTemplate string) config.Playlist {
@@ -44,6 +45,12 @@ func newContentIDTestResults(names ...string) []acestream.SearchResult {
 		})
 	}
 	return []acestream.SearchResult{{Name: "channels", Items: items}}
+}
+
+func newContentIDTestGenerator(log *logger.Logger, cfg *config.Config) *Generator {
+	httpClient := network.NewHTTPClient(0)
+	engine := acestream.NewEngine(log, httpClient, cfg.EngineAddr)
+	return NewGenerator(log, cfg, engine, acestream.NewChecker(httpClient))
 }
 
 func TestGenerateResolvesContentIDsOnceForAllPlaylists(t *testing.T) {
@@ -75,7 +82,7 @@ func TestGenerateResolvesContentIDsOnceForAllPlaylists(t *testing.T) {
 	}
 
 	log := logger.New(logger.FatalLevel, io.Discard)
-	require.NoError(t, Generate(log, results, cfg))
+	require.NoError(t, newContentIDTestGenerator(log, cfg).Generate(results))
 
 	// Two entries, but one unique infohash. Both playlists share the same lookup.
 	assert.Equal(t, int32(1), requests.Load())
@@ -113,7 +120,7 @@ func TestGenerateSkipsContentIDLookupsWhenTemplateDoesNotUseIt(t *testing.T) {
 	}
 
 	log := logger.New(logger.FatalLevel, io.Discard)
-	require.NoError(t, Generate(log, newContentIDTestResults("Channel A"), cfg))
+	require.NoError(t, newContentIDTestGenerator(log, cfg).Generate(newContentIDTestResults("Channel A")))
 
 	assert.Zero(t, requests.Load(), "Content ID API must only be used when a template references it")
 	content, err := os.ReadFile(filepath.Join(dir, "playlist.m3u"))
@@ -142,7 +149,8 @@ func TestGenerateSkipsEntryWhenContentIDLookupFails(t *testing.T) {
 	}
 
 	log := logger.New(logger.FatalLevel, io.Discard)
-	require.NoError(t, Generate(log, newContentIDTestResults("Channel A", "Channel B"), cfg))
+	require.NoError(t, newContentIDTestGenerator(log, cfg).Generate(
+		newContentIDTestResults("Channel A", "Channel B")))
 
 	content, err := os.ReadFile(filepath.Join(dir, "playlist.m3u"))
 	require.NoError(t, err)
@@ -192,7 +200,7 @@ func TestGenerateLimitsContentIDConcurrency(t *testing.T) {
 	}
 
 	log := logger.New(logger.FatalLevel, io.Discard)
-	require.NoError(t, Generate(log, newContentIDTestResults(names...), cfg))
+	require.NoError(t, newContentIDTestGenerator(log, cfg).Generate(newContentIDTestResults(names...)))
 
 	content, err := os.ReadFile(filepath.Join(dir, "playlist.m3u"))
 	require.NoError(t, err)

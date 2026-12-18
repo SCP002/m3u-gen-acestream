@@ -15,6 +15,11 @@ import (
 	"m3u-gen-acestream/util/logger"
 )
 
+const (
+	requestTimeout          = time.Second * 5
+	contentIDRequestTimeout = time.Second * 30
+)
+
 // Engine respresents handler for Ace Stream Engine to interract with it using REST API.
 type Engine struct {
 	log        *logger.Logger
@@ -119,6 +124,9 @@ func (e Engine) WaitForConnection(ctx context.Context) error {
 
 // getVersion requests version info from engine and returns error if engine did not respond properly.
 func (e Engine) getVersion(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
 	params := url.Values{}
 	params.Set("method", "get_version")
 	url := url.URL{Scheme: "http", Host: e.addr, Path: "webui/api/service", RawQuery: params.Encode()}
@@ -163,6 +171,9 @@ func (e Engine) SearchAll(ctx context.Context) ([]SearchResult, error) {
 
 // searchAtPage returns ace stream channels at page `page` with page size defined in engine instance.
 func (e Engine) searchAtPage(ctx context.Context, page int) ([]SearchResult, error) {
+	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	defer cancel()
+
 	params := url.Values{}
 	params.Set("page_size", fmt.Sprint(e.pageSize))
 	params.Set("page", fmt.Sprint(page))

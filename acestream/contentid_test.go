@@ -8,7 +8,6 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,7 +19,7 @@ const testInfohash = "1111111111111111111111111111111111111111"
 
 func newTestEngine(serverURL string) *Engine {
 	addr := strings.TrimPrefix(serverURL, "http://")
-	return NewEngine(logger.New(logger.FatalLevel, io.Discard), &http.Client{Timeout: time.Second * 5}, addr)
+	return NewEngine(logger.New(logger.FatalLevel, io.Discard), &http.Client{}, addr)
 }
 
 func TestGetContentID(t *testing.T) {
