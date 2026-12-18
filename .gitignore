@@ -10,9 +10,6 @@
 # Local WARP device configuration
 /warp/config.json
 
-# Claude Code (personal settings)
-/.claude/settings.local.json
-
 # OS
 .DS_Store
 Thumbs.db

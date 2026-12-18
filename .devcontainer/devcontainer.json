@@ -35,8 +35,7 @@
         "terminal.integrated.defaultProfile.linux": "bash"
       },
       "extensions": [
-        "golang.go",
-        "anthropic.claude-code"
+        "golang.go"
       ]
     }
   },

@@ -13,9 +13,7 @@ services:
       - .:/workspace:cached
       - go_mod_cache:/go/pkg/mod
       - go_build_cache:/root/.cache/go-build
-      - claude_config:/root/.claude
     environment:
-      - CLAUDE_CONFIG_DIR=/root/.claude
       - GOPROXY=${GOPROXY:-https://goproxy.cn|https://goproxy.io|direct}
     cap_add:
       - SYS_PTRACE
@@ -25,4 +23,3 @@ services:
 volumes:
   go_mod_cache:
   go_build_cache:
-  claude_config:

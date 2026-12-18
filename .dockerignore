@@ -2,8 +2,6 @@
 compose.dev.yaml
 /.devcontainer/
 /.git/
-/.claude/
-/CLAUDE.md
 /build/
 /data/
 /dist/
