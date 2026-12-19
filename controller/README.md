@@ -25,11 +25,11 @@ Docker API version is negotiated through unversioned `GET /version` and the
 daemon's reported `ApiVersion` is used for every request. Set
 `DOCKER_API_VERSION` to override it explicitly.
 
-The controller runs on Python 3.10 from the Engine image. `ruff.toml` sets the
-Ruff target version to `py310` so lint suggestions stay compatible with the
-actual runtime.
+The controller has its own `python:3.12-alpine` image built from `Dockerfile`,
+independent of the AceStream Engine image. `ruff.toml` targets `py312` to
+match that runtime. Python 3.12 parses Docker's RFC3339Nano `StartedAt`
+timestamps directly with `datetime.fromisoformat`.
 
 The service needs `/var/run/docker.sock`; access to that socket is equivalent
-to root on the Docker host. The Python script has no external dependencies and
-is mounted read-only into a container based on the existing
-`acestream-engine` image.
+to root on the Docker host. The controller uses only the Python standard
+library and is baked into its dedicated image.

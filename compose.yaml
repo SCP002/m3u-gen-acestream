@@ -37,17 +37,17 @@ services:
       - acestream-net
 
   stack-controller:
-    image: acestream-engine
+    image: acestream-stack-controller
+    build:
+      context: ./controller
     restart: unless-stopped
     network_mode: none
     depends_on:
       - engine
       - acexy
     volumes:
-      - ./controller/stack_controller.py:/opt/stack-controller.py:ro
       - ./controller/config.json:/etc/acestream/stack-controller.json:ro
       - /var/run/docker.sock:/var/run/docker.sock
-    entrypoint: ["python3", "/opt/stack-controller.py"]
     healthcheck:
       disable: true
 

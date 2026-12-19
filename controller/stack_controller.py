@@ -13,7 +13,7 @@ import re
 import socket
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from urllib.parse import quote
 
 DOCKER_SOCKET = os.environ.get("DOCKER_SOCKET", "/var/run/docker.sock")
@@ -25,18 +25,13 @@ BACKOFF_MAX = float(os.environ.get("STACK_BACKOFF_MAX", "60"))
 API_PREFIX = None
 PROJECT = None
 
-STARTED_RE = re.compile(
-    r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?Z$"
-)
-
-
 @dataclass(frozen=True)
 class Container:
     service: str
     name: str
     running: bool
     health: str
-    started_ns: int
+    started_at: datetime | None
 
 
 class UnixHTTPConnection(http.client.HTTPConnection):
@@ -94,7 +89,7 @@ def docker_json(path):
 
 
 def log(message):
-    stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    stamp = datetime.now(UTC).isoformat(timespec="seconds")
     print(f"{stamp} controller: {message}", flush=True)
 
 
@@ -172,14 +167,17 @@ def discover_services(services):
     return result
 
 
-def started_at_ns(value):
-    match = STARTED_RE.fullmatch(value or "")
-    if not match:
-        raise ValueError(f"invalid Docker StartedAt timestamp: {value!r}")
-    year, month, day, hour, minute, second = map(int, match.groups()[:6])
-    fraction = int(((match.group(7) or "") + "000000000")[:9])
-    base = int(datetime(year, month, day, hour, minute, second, tzinfo=timezone.utc).timestamp())
-    return base * 1_000_000_000 + fraction
+def parse_started_at(value):
+    """Parse Docker's RFC3339Nano timestamp (supported by Python 3.11+)."""
+    if not isinstance(value, str):
+        raise TypeError(f"Docker StartedAt must be a string, got {type(value).__name__}")
+    try:
+        started_at = datetime.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"invalid Docker StartedAt timestamp: {value!r}") from error
+    if started_at.tzinfo is None:
+        raise ValueError(f"Docker StartedAt has no timezone: {value!r}")
+    return started_at.astimezone(UTC)
 
 
 def inspect_container(service, name):
@@ -187,8 +185,8 @@ def inspect_container(service, name):
     state = info.get("State") or {}
     running = bool(state.get("Running"))
     health = (state.get("Health") or {}).get("Status") or "none"
-    started_ns = started_at_ns(state.get("StartedAt")) if running else 0
-    return Container(service, name, running, health, started_ns)
+    started_at = parse_started_at(state.get("StartedAt")) if running else None
+    return Container(service, name, running, health, started_at)
 
 
 def restart_container(name):
@@ -280,7 +278,7 @@ class Controller:
                 tunnel
                 and tunnel.running
                 and tunnel.health == "healthy"
-                and tunnel.started_ns < engine.started_ns
+                and tunnel.started_at < engine.started_at
                 and now >= self.retry_after.get(tunnel.service, 0)
             ):
                 self.restart(tunnel, f"{tunnel.name} started before {engine.name}", now)
@@ -291,7 +289,7 @@ class Controller:
                 proxy
                 and proxy.running
                 and proxy.health == "healthy"
-                and proxy.started_ns < engine.started_ns
+                and proxy.started_at < engine.started_at
                 and now >= self.retry_after.get(proxy.service, 0)
             ):
                 self.restart(proxy, f"{proxy.name} started before {engine.name}", now)
