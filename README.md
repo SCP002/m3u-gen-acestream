@@ -47,6 +47,18 @@ See the [releases page](https://github.com/SCP002/m3u-gen-acestream/releases).
 
 ### Usage
 
+The Docker stack uses the hardened [`ghcr.io/scp002/acexy:0.2.3`](https://github.com/SCP002/acexy/releases/tag/0.2.3)
+image. It keeps the single-Engine `ACEXY_HOST` / `ACEXY_PORT` architecture used here, with these stream-lifecycle
+fixes on top of upstream Acexy 0.2.2:
+
+- concurrent requests for one stream share a single Engine `getstream` call and a single playback startup;
+- a silent playback is reconnected up to `ACEXY_EMPTY_RETRY_COUNT` times after `ACEXY_EMPTY_TIMEOUT`, then closed and
+  released;
+- each client has a bounded, non-blocking live-video queue (`ACEXY_CLIENT_BUFFER_SIZE`); failed clients are removed;
+- stream shutdown is race-safe and client responses are not written from two goroutines at once.
+
+`ACEXY_CLIENT_EVICTION_TIMEOUT` was removed from this image; `ACEXY_CLIENT_BUFFER_SIZE` replaces it.
+
 * Run the program once to initialize config:
 
 ```sh
@@ -114,6 +126,11 @@ Start the stack:
 ```sh
 docker compose --file compose.yaml --file compose.warp.yaml up --detach --build
 ```
+
+This override does **not** start a second Engine or another Acexy instance. The `warp` sidecar shares the existing
+`engine` network namespace and routes that Engine's traffic through usque; `acexy` still listens on port `8080` and
+points at the same `engine:6878`. The generator is also placed in that namespace so its Engine API requests follow
+the WARP route.
 
 ### Development
 
