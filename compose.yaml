@@ -5,6 +5,10 @@ services:
       context: .
       dockerfile: Dockerfile.engine
     restart: unless-stopped
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 524288
     ports:
       # 8621 is P2P node port, used to communicate to other peers.
       - "8621:8621/tcp"
@@ -32,15 +36,20 @@ services:
     networks:
       - acestream-net
 
-  autoheal:
-    image: willfarrell/autoheal:latest
+  stack-controller:
+    image: acestream-engine
     restart: unless-stopped
-    environment:
-      - AUTOHEAL_CONTAINER_LABEL=all
+    network_mode: none
+    depends_on:
+      - engine
+      - acexy
     volumes:
+      - ./controller/stack_controller.py:/opt/stack-controller.py:ro
+      - ./controller/config.json:/etc/acestream/stack-controller.json:ro
       - /var/run/docker.sock:/var/run/docker.sock
-    networks:
-      - acestream-net
+    entrypoint: ["python3", "/opt/stack-controller.py"]
+    healthcheck:
+      disable: true
 
   gen:
     image: m3u-gen-acestream

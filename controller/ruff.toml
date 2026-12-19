@@ -1,0 +1,2 @@
+# The stack controller runs inside the Engine image on Ubuntu 22.04 / Python 3.10.
+target-version = "py310"
