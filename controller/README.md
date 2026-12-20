@@ -11,7 +11,14 @@ Docker health and performs two kinds of actions:
 - restarts a running container that Docker marks `unhealthy`, with exponential
   backoff;
 - after an Engine becomes healthy again, restarts its configured `tunnel`
-  and/or `proxy` if they were started before that Engine.
+  sidecar if it was started before that Engine. The tunnel shares the Engine's
+  network namespace, so it must be recreated with that namespace.
+
+`proxy` containers are still restarted when Docker marks them `unhealthy`, but
+their start time is deliberately not compared with the Engine's. Acexy 0.2.4+
+re-enqueues a playback session on a new `getstream` request after the Engine
+restarts and keeps existing clients on the recovered stream, so recycling a
+healthy proxy for an Engine restart is unnecessary.
 
 Containers with no healthcheck, manually stopped containers, and normal process
 exits are left to Docker's `restart: unless-stopped` policy. The controller

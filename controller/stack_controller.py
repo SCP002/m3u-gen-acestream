@@ -3,7 +3,8 @@
 
 The controller monitors Docker health and startup order for the services
 listed in its config. It restarts unhealthy containers and makes sure that a
-restarted Engine is followed by its dependent tunnel/proxy containers.
+restarted Engine is followed by its tunnel sidecar. Proxies recover their own
+playback sessions after an Engine restart and are not recycled for that reason.
 """
 
 import http.client
@@ -282,17 +283,6 @@ class Controller:
                 and now >= self.retry_after.get(tunnel.service, 0)
             ):
                 self.restart(tunnel, f"{tunnel.name} started before {engine.name}", now)
-                return True
-
-            proxy = snapshots.get(group["proxy"])
-            if (
-                proxy
-                and proxy.running
-                and proxy.health == "healthy"
-                and proxy.started_at < engine.started_at
-                and now >= self.retry_after.get(proxy.service, 0)
-            ):
-                self.restart(proxy, f"{proxy.name} started before {engine.name}", now)
                 return True
 
         return False

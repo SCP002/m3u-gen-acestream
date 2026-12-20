@@ -17,7 +17,7 @@ services:
       - acestream-net
 
   acexy:
-    image: ghcr.io/scp002/acexy:0.2.3
+    image: ghcr.io/scp002/acexy:0.2.4
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -33,6 +33,7 @@ services:
       - ACEXY_CLIENT_BUFFER_SIZE=16MB
       - ACEXY_EMPTY_TIMEOUT=20s
       - ACEXY_EMPTY_RETRY_COUNT=3
+      - ACEXY_RECONNECT_DELAY=1s
       - ACEXY_NO_RESPONSE_TIMEOUT=25s
     networks:
       - acestream-net
